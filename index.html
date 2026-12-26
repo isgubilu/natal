@@ -30,11 +30,15 @@ input.b{border-color:var(--b)}
 .vote.off{opacity:.25}
 ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 @media(max-width:600px){.duo{grid-template-columns:1fr}}
+.card img,.thumb{display:block;width:100%;height:34vh;object-fit:cover;border-radius:14px;margin-bottom:14px}
+.thumb{width:72px;height:54px;margin:0}
+.pick{border:2px dashed #fff6;border-radius:10px;padding:10px;cursor:pointer}
+.pick input{display:none}
 </style>
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 3</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 4</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -130,9 +134,24 @@ function host(){
     const warn=error?'<p>'+esc(error)+'</p>':'';
     if(state==='setup'){
       app.innerHTML=title+'<p>Monte as rodadas. A coral é a opção A, a amarela é a B.</p>'+
-        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b><input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B"><button class="sec" data-del="${n}">Remover</button></div>`).join('')+
+        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b><input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B">${[0,1].map(k=>(r[k+2]?`<img class="thumb" src="${esc(r[k+2])}" alt="">`:'')+`<label class="pick">${r[k+2]?'Trocar':'Adicionar'} imagem ${'AB'[k]}<input type="file" accept="image/*" data-img="${n}" data-k="${k}"></label>`).join('')}<button class="sec" data-del="${n}">Remover</button></div>`).join('')+
         '<button class="sec" id="add">Adicionar rodada</button><button id="go">Abrir a sala</button>';
-      app.querySelectorAll('input').forEach(el=>el.oninput=()=>{rounds[el.dataset.n][el.dataset.k]=el.value;set('rodadas',JSON.stringify(rounds))});
+      app.querySelectorAll('[data-img]').forEach(el=>el.onchange=()=>{
+        const file=el.files[0];if(!file)return;
+        const img=new Image(),url=URL.createObjectURL(file);
+        img.onload=()=>{
+          const f=Math.min(1,800/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+          cv.width=img.width*f;cv.height=img.height*f;
+          const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
+          rounds[el.dataset.n][+el.dataset.k+2]=cv.toDataURL('image/jpeg',.8);
+          URL.revokeObjectURL(url);
+          try{localStorage.setItem('rodadas',JSON.stringify(rounds))}catch{alert('Sem espaço para salvar: a imagem vale só até fechar a página.')}
+          draw();
+        };
+        img.onerror=()=>alert('Não consegui abrir essa imagem. Use JPG ou PNG.');
+        img.src=url;
+      });
+      app.querySelectorAll('input[data-k]:not([type=file])').forEach(el=>el.oninput=()=>{rounds[el.dataset.n][el.dataset.k]=el.value;set('rodadas',JSON.stringify(rounds))});
       app.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{rounds.splice(el.dataset.del,1);set('rodadas',JSON.stringify(rounds));draw()});
       app.querySelector('#add').onclick=()=>{rounds.push(['','']);draw()};
       app.querySelector('#go').onclick=()=>{
@@ -151,7 +170,7 @@ function host(){
       app.querySelector('#go').onclick=()=>{i=0;winners=[];state='lobby';sync();draw()};
     }else{
       const done=state==='result',a=count('A'),b=count('B');
-      const card=(x,n,mine,other)=>`<div class="card ${n?'b':''} ${done&&mine<other?'lose':''}"><small>${x}</small>${esc(rounds[i][n])}${done?`<small>${mine} voto(s)</small>`:''}</div>`;
+      const card=(x,n,mine,other)=>`<div class="card ${n?'b':''} ${done&&mine<other?'lose':''}"><small>${x}</small>${rounds[i][n+2]?`<img src="${esc(rounds[i][n+2])}" alt="">`:''}${esc(rounds[i][n])}${done?`<small>${mine} voto(s)</small>`:''}</div>`;
       app.innerHTML=title+warn+`<div class="duo">${card('A',0,a,b)}${card('B',1,b,a)}</div>`+
         (done?`<h2>${a===b?winners[i]==='Sem votos'?'Ninguém votou':'Deu empate!':'Venceu: '+esc(winners[i])}</h2><button id="next">${i<rounds.length-1?'Próxima rodada':'Ver resultado final'}</button><button class="sec" id="again">Votar de novo</button>`
         :`<h2>${votes.size} voto(s), ${online().length} pessoa(s) na sala</h2><button id="close">Encerrar votação</button>`);
