@@ -34,11 +34,12 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 .thumb{width:72px;height:54px;margin:0}
 .pick{border:2px dashed #fff6;border-radius:10px;padding:10px;cursor:pointer}
 .pick input{display:none}
+.central{display:block;margin:0 auto;max-width:100%;max-height:42vh;border-radius:24px}
 </style>
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 7</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 8</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -95,7 +96,7 @@ function host(){
   let state='setup', i=0, votes=new Map(), winners=[], peer, ready=false, error='';
 
   const send=(c,m)=>{if(c.open)c.send(m)};
-  const phoneMsg=id=>({open:state==='vote',round:i,choice:votes.get(id)||null,state});
+  const phoneMsg=id=>({open:state==='vote',round:i,choice:votes.get(id)||null,state,sn:!!(rounds[i]&&rounds[i][4])});
   const sync=()=>players.forEach((c,id)=>send(c,phoneMsg(id)));
   const online=()=>[...players].filter(([,c])=>c.open).map(([id])=>id);
 
@@ -126,7 +127,8 @@ function host(){
   }
   function close(){
     const a=count('A'),b=count('B');
-    winners[i]=a===b?(a?'Empate: '+rounds[i].join(' e '):'Sem votos'):rounds[i][a>b?0:1];
+    const r=rounds[i];
+    winners[i]=r[4]?(r[0]||'Rodada '+(i+1))+': '+(a===b?(a?'empate':'sem votos'):a>b?'Sim':'Não'):a===b?(a?'Empate: '+r[0]+' e '+r[1]:'Sem votos'):r[a>b?0:1];
     state='result';sync();draw();
   }
   function start(){votes=new Map();state='vote';sync();draw()}
@@ -137,8 +139,8 @@ function host(){
     if(state==='setup'){
       app.innerHTML=title+'<p>Monte as rodadas. A coral é a opção A, a amarela é a B.</p>'+
         `<div class="row"><label for="tit">Título do jogo</label><input id="tit" value="${esc(titulo)}" placeholder="${padrao}"></div>`+
-        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b><input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B">${[0,1].map(k=>(r[k+2]?`<img class="thumb" src="${esc(r[k+2])}" alt="">`:'')+`<label class="pick">${r[k+2]?'Trocar':'Adicionar'} imagem ${'AB'[k]}<input type="file" accept="image/*" data-img="${n}" data-k="${k}"></label>`).join('')}<button class="sec" data-del="${n}">Remover</button></div>`).join('')+
-        '<button class="sec" id="add">Adicionar rodada</button><button id="go">Abrir a sala</button><br><button class="sec" id="exp">Exportar jogo</button><label class="pick">Importar jogo<input type="file" accept=".json" id="imp"></label>';
+        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b>${r[4]?`<input aria-label="Pergunta" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Pergunta de Sim ou Não">`:`<input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B">`}${(r[4]?[0]:[0,1]).map(k=>(r[k+2]?`<img class="thumb" src="${esc(r[k+2])}" alt="">`:'')+`<label class="pick">${r[k+2]?'Trocar':'Adicionar'} imagem ${r[4]?'':'AB'[k]}<input type="file" accept="image/*" data-img="${n}" data-k="${k}"></label>`).join('')}<button class="sec" data-del="${n}">Remover</button></div>`).join('')+
+        '<button class="sec" id="add">Adicionar rodada A ou B</button><button class="sec" id="addsn">Adicionar rodada Sim ou Não</button><button id="go">Abrir a sala</button><br><button class="sec" id="exp">Exportar jogo</button><label class="pick">Importar jogo<input type="file" accept=".json" id="imp"></label>';
       app.querySelectorAll('[data-img]').forEach(el=>el.onchange=()=>{
         const file=el.files[0];if(!file)return;
         const img=new Image(),url=URL.createObjectURL(file);
@@ -174,9 +176,10 @@ function host(){
           draw();
         }catch{alert('Esse arquivo não é um jogo exportado.')}
       };
+      app.querySelector('#addsn').onclick=()=>{rounds.push(['','','','',true]);set('rodadas',JSON.stringify(rounds));draw()};
       app.querySelector('#add').onclick=()=>{rounds.push(['','']);draw()};
       app.querySelector('#go').onclick=()=>{
-        rounds=rounds.filter(r=>r[0].trim()&&r[1].trim());
+        rounds=rounds.filter(r=>r[4]?r[0].trim()||r[2]:r[0].trim()&&r[1].trim());
         if(!rounds.length){rounds=[['','']];return draw()}
         if(location.protocol==='file:'){alert('Para os celulares entrarem, publique este arquivo na internet primeiro (ex.: Netlify Drop).');return draw()}
         state='lobby';connect();draw();
@@ -192,7 +195,10 @@ function host(){
     }else{
       const done=state==='result',a=count('A'),b=count('B');
       const card=(x,n,mine,other)=>`<div class="card ${n?'b':''} ${done&&mine<other?'lose':''}"><small>${x}</small>${rounds[i][n+2]?`<img src="${esc(rounds[i][n+2])}" alt="">`:''}${esc(rounds[i][n])}${done?`<small>${mine} voto(s)</small>`:''}</div>`;
-      app.innerHTML=title+warn+`<div class="duo">${card('A',0,a,b)}${card('B',1,b,a)}</div>`+
+      const r=rounds[i];
+      const yn=(x,cls,mine,other)=>`<div class="card ${cls} ${done&&mine<other?'lose':''}">${x}${done?`<small>${mine} voto(s)</small>`:''}</div>`;
+      const board=r[4]?`${r[2]?`<img class="central" src="${esc(r[2])}" alt="">`:''}<h2>${esc(r[0])}</h2><div class="duo">${yn('Sim','',a,b)}${yn('Não','b',b,a)}</div>`:`<div class="duo">${card('A',0,a,b)}${card('B',1,b,a)}</div>`;
+      app.innerHTML=title+warn+board+
         (done?`<h2>${a===b?winners[i]==='Sem votos'?'Ninguém votou':'Deu empate!':'Venceu: '+esc(winners[i])}</h2><button id="next">${i<rounds.length-1?'Próxima rodada':'Ver resultado final'}</button><button class="sec" id="again">Votar de novo</button>`
         :`<h2>${votes.size} voto(s), ${online().length} pessoa(s) na sala</h2><button id="close">Encerrar votação</button>`);
       if(done){
@@ -231,7 +237,7 @@ function player(){
     if(last.state==='lobby')return msg('Você entrou! Olhe para o computador.');
     if(last.state==='end')return msg('Fim de jogo. Feliz 2027!');
     if(!last.open)return msg('Votação encerrada');
-    app.innerHTML=['A','B'].map(x=>`<button class="vote ${x==='B'?'b':''} ${last.choice&&last.choice!==x?'off':''}" data-x="${x}">${x}</button>`).join('')+
+    app.innerHTML=['A','B'].map(x=>`<button class="vote ${x==='B'?'b':''} ${last.choice&&last.choice!==x?'off':''}" data-x="${x}">${last.sn?(x==='A'?'Sim':'Não'):x}</button>`).join('')+
       `<p>${last.choice?'Voto enviado. Pode trocar até encerrar.':'Escolha uma'}</p>`;
     app.querySelectorAll('.vote').forEach(el=>el.onclick=()=>conn.send({round:last.round,choice:el.dataset.x}));
   }
