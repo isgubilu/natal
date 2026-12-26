@@ -34,6 +34,7 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 </head>
 <body>
 <main id="app"></main>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 3</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -51,7 +52,7 @@ function Peer(hostId){
     if(err)return self.emit('error',{type:'assinatura'});
     if(link)join(); else self.emit('open');
   }));
-  client.on('error',()=>self.emit('error',{type:'servidor'}));
+  client.on('error',e=>self.emit('error',{type:'servidor: '+e.message}));
   function join(){clearInterval(beat);const go=()=>pub(hello.to,{from:me,id:hello.id,hello:true});go();beat=setInterval(go,3000)}
   client.on('message',(t,raw)=>{
     let m;try{m=JSON.parse(raw)}catch{return}
@@ -168,9 +169,10 @@ function player(){
   if(!id){id=rand()+rand();set('jogador',id)}
   let peer,conn,last,timer;
   const msg=t=>app.innerHTML='<h1>'+t+'</h1>';
-  function retry(){
+  function retry(why){
     clearTimeout(timer);
     msg('Reconectando…');
+    app.innerHTML+='<p>Motivo: '+esc(why||'conexão fechada')+'</p>';
     timer=setTimeout(connect,2500);
   }
   function connect(){
@@ -182,7 +184,7 @@ function player(){
       conn.on('data',m=>{clearTimeout(timer);last=m;draw()});
       conn.on('close',()=>{if(p===peer)retry()});
     });
-    p.on('error',()=>{if(p===peer)retry()});
+    p.on('error',e=>{if(p===peer)retry(e.type)});
     timer=setTimeout(connect,10000);
   }
   function draw(){
