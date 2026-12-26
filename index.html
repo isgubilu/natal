@@ -38,7 +38,7 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 6</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 7</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -89,6 +89,8 @@ function host(){
   let rounds;
   try{rounds=JSON.parse(get('rodadas'))}catch{}
   if(!rounds||!rounds.length)rounds=[["Viajar mais","Juntar dinheiro"],["Um novo amor","Uma promoção"],["Começar a academia","Dormir 8 horas"]];
+  const padrao='Para o meu 2027, quero…';
+  let titulo=get('titulo')??padrao;
   const code=rand(), players=new Map();
   let state='setup', i=0, votes=new Map(), winners=[], peer, ready=false, error='';
 
@@ -130,10 +132,11 @@ function host(){
   function start(){votes=new Map();state='vote';sync();draw()}
 
   function draw(){
-    const title='<h1>Para o meu 2027, quero…</h1>';
+    const title='<h1>'+esc(titulo.trim()||padrao)+'</h1>';
     const warn=error?'<p>'+esc(error)+'</p>':'';
     if(state==='setup'){
       app.innerHTML=title+'<p>Monte as rodadas. A coral é a opção A, a amarela é a B.</p>'+
+        `<div class="row"><label for="tit">Título do jogo</label><input id="tit" value="${esc(titulo)}" placeholder="${padrao}"></div>`+
         rounds.map((r,n)=>`<div class="row"><b>${n+1}</b><input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B">${[0,1].map(k=>(r[k+2]?`<img class="thumb" src="${esc(r[k+2])}" alt="">`:'')+`<label class="pick">${r[k+2]?'Trocar':'Adicionar'} imagem ${'AB'[k]}<input type="file" accept="image/*" data-img="${n}" data-k="${k}"></label>`).join('')}<button class="sec" data-del="${n}">Remover</button></div>`).join('')+
         '<button class="sec" id="add">Adicionar rodada</button><button id="go">Abrir a sala</button><br><button class="sec" id="exp">Exportar jogo</button><label class="pick">Importar jogo<input type="file" accept=".json" id="imp"></label>';
       app.querySelectorAll('[data-img]').forEach(el=>el.onchange=()=>{
@@ -153,17 +156,20 @@ function host(){
       });
       app.querySelectorAll('input[data-k]:not([type=file])').forEach(el=>el.oninput=()=>{rounds[el.dataset.n][el.dataset.k]=el.value;set('rodadas',JSON.stringify(rounds))});
       app.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{rounds.splice(el.dataset.del,1);set('rodadas',JSON.stringify(rounds));draw()});
+      app.querySelector('#tit').oninput=e=>{titulo=e.target.value;set('titulo',titulo);app.querySelector('h1').textContent=titulo.trim()||padrao};
       app.querySelector('#exp').onclick=()=>{
         const link=document.createElement('a');
-        link.href=URL.createObjectURL(new Blob([JSON.stringify(rounds)],{type:'application/json'}));
+        link.href=URL.createObjectURL(new Blob([JSON.stringify({titulo,rodadas:rounds})],{type:'application/json'}));
         link.download='jogo-2027.json';link.click();
       };
       app.querySelector('#imp').onchange=async e=>{
         try{
-          const data=JSON.parse(await e.target.files[0].text());
+          const file=JSON.parse(await e.target.files[0].text());
+          const data=Array.isArray(file)?file:file.rodadas;
           const ok=Array.isArray(data)&&data.length&&data.every(r=>Array.isArray(r)&&typeof r[0]==='string'&&typeof r[1]==='string'&&[r[2],r[3]].every(x=>!x||String(x).startsWith('data:image/')));
           if(!ok)throw 0;
           rounds=data;
+          titulo=typeof file.titulo==='string'?file.titulo:padrao;set('titulo',titulo);
           try{localStorage.setItem('rodadas',JSON.stringify(rounds))}catch{alert('Sem espaço para salvar: o jogo vale só até fechar a página.')}
           draw();
         }catch{alert('Esse arquivo não é um jogo exportado.')}
@@ -181,7 +187,7 @@ function host(){
       if(ready)new QRCode(app.querySelector('#qr'),{text:location.href.split('#')[0]+'#sala='+code,width:280,height:280});
       app.querySelector('#go').onclick=start;
     }else if(state==='end'){
-      app.innerHTML='<h1>Em 2027, a galera quer…</h1><ol>'+winners.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ol><br><button id="go">Jogar de novo</button>';
+      app.innerHTML=title+'<h2>Resultado da galera</h2><ol>'+winners.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ol><br><button id="go">Jogar de novo</button>';
       app.querySelector('#go').onclick=()=>{i=0;winners=[];state='lobby';sync();draw()};
     }else{
       const done=state==='result',a=count('A'),b=count('B');
