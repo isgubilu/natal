@@ -38,7 +38,7 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 5</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 6</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -135,7 +135,7 @@ function host(){
     if(state==='setup'){
       app.innerHTML=title+'<p>Monte as rodadas. A coral é a opção A, a amarela é a B.</p>'+
         rounds.map((r,n)=>`<div class="row"><b>${n+1}</b><input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B">${[0,1].map(k=>(r[k+2]?`<img class="thumb" src="${esc(r[k+2])}" alt="">`:'')+`<label class="pick">${r[k+2]?'Trocar':'Adicionar'} imagem ${'AB'[k]}<input type="file" accept="image/*" data-img="${n}" data-k="${k}"></label>`).join('')}<button class="sec" data-del="${n}">Remover</button></div>`).join('')+
-        '<button class="sec" id="add">Adicionar rodada</button><button id="go">Abrir a sala</button>';
+        '<button class="sec" id="add">Adicionar rodada</button><button id="go">Abrir a sala</button><br><button class="sec" id="exp">Exportar jogo</button><label class="pick">Importar jogo<input type="file" accept=".json" id="imp"></label>';
       app.querySelectorAll('[data-img]').forEach(el=>el.onchange=()=>{
         const file=el.files[0];if(!file)return;
         const img=new Image(),url=URL.createObjectURL(file);
@@ -153,6 +153,21 @@ function host(){
       });
       app.querySelectorAll('input[data-k]:not([type=file])').forEach(el=>el.oninput=()=>{rounds[el.dataset.n][el.dataset.k]=el.value;set('rodadas',JSON.stringify(rounds))});
       app.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{rounds.splice(el.dataset.del,1);set('rodadas',JSON.stringify(rounds));draw()});
+      app.querySelector('#exp').onclick=()=>{
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(rounds)],{type:'application/json'}));
+        link.download='jogo-2027.json';link.click();
+      };
+      app.querySelector('#imp').onchange=async e=>{
+        try{
+          const data=JSON.parse(await e.target.files[0].text());
+          const ok=Array.isArray(data)&&data.length&&data.every(r=>Array.isArray(r)&&typeof r[0]==='string'&&typeof r[1]==='string'&&[r[2],r[3]].every(x=>!x||String(x).startsWith('data:image/')));
+          if(!ok)throw 0;
+          rounds=data;
+          try{localStorage.setItem('rodadas',JSON.stringify(rounds))}catch{alert('Sem espaço para salvar: o jogo vale só até fechar a página.')}
+          draw();
+        }catch{alert('Esse arquivo não é um jogo exportado.')}
+      };
       app.querySelector('#add').onclick=()=>{rounds.push(['','']);draw()};
       app.querySelector('#go').onclick=()=>{
         rounds=rounds.filter(r=>r[0].trim()&&r[1].trim());
