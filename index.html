@@ -38,7 +38,7 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 4</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 5</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -143,7 +143,7 @@ function host(){
           const f=Math.min(1,800/Math.max(img.width,img.height)),cv=document.createElement('canvas');
           cv.width=img.width*f;cv.height=img.height*f;
           const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
-          rounds[el.dataset.n][+el.dataset.k+2]=cv.toDataURL('image/jpeg',.8);
+          rounds[el.dataset.img][+el.dataset.k+2]=cv.toDataURL('image/jpeg',.8);
           URL.revokeObjectURL(url);
           try{localStorage.setItem('rodadas',JSON.stringify(rounds))}catch{alert('Sem espaço para salvar: a imagem vale só até fechar a página.')}
           draw();
