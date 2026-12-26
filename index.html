@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Para o meu 2027, quero…</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#241a52;--fg:#fff8ec;--a:#ff6b5e;--b:#ffc83d;--ink:#241a52}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:500 18px 'Bricolage Grotesque',system-ui,sans-serif;display:flex;justify-content:center;align-items:center;padding:24px;text-align:center}
+main{width:100%;max-width:1100px}
+h1{font-weight:800;font-size:clamp(32px,6vw,72px);line-height:1;margin:0 0 28px}
+button{font:800 18px inherit;font-family:inherit;border:0;border-radius:14px;padding:14px 26px;margin:6px;cursor:pointer;background:var(--fg);color:var(--ink)}
+button.sec{background:transparent;color:var(--fg);border:2px solid #fff6}
+button:focus-visible,input:focus-visible{outline:3px solid #7fe0ff;outline-offset:2px}
+.row{display:flex;gap:10px;margin-bottom:10px;align-items:center;flex-wrap:wrap}
+input{flex:1;min-width:180px;font:inherit;padding:12px;border-radius:10px;border:3px solid var(--a);background:var(--fg);color:var(--ink)}
+input.b{border-color:var(--b)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px}
+.card{background:var(--a);color:var(--ink);border-radius:24px;padding:32px 20px;font-weight:800;font-size:clamp(24px,4vw,48px);overflow-wrap:anywhere}
+.card.b{background:var(--b)}
+.card small{display:block;font-size:.55em;margin-bottom:12px}
+.card.lose{opacity:.3}
+#qr{display:inline-block;background:#fff;padding:18px;border-radius:18px}
+.vote{width:100%;height:38vh;font-size:120px;margin:0 0 16px;background:var(--a);color:var(--ink);transition:opacity .2s}
+.vote.b{background:var(--b)}
+.vote.off{opacity:.25}
+ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
+@media(max-width:600px){.duo{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
+const set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const rand=()=>Math.random().toString(36).slice(2,8);
+const room=new URLSearchParams(location.hash.slice(1)).get('sala');
+room?player():host();
+
+function host(){
+  let rounds;
+  try{rounds=JSON.parse(get('rodadas'))}catch{}
+  if(!rounds||!rounds.length)rounds=[["Viajar mais","Juntar dinheiro"],["Um novo amor","Uma promoção"],["Começar a academia","Dormir 8 horas"]];
+  const code=rand(), players=new Map();
+  let state='setup', i=0, votes=new Map(), winners=[], peer, ready=false, error='';
+
+  const send=(c,m)=>{if(c.open)c.send(m)};
+  const phoneMsg=id=>({open:state==='vote',round:i,choice:votes.get(id)||null,state});
+  const sync=()=>players.forEach((c,id)=>send(c,phoneMsg(id)));
+  const online=()=>[...players].filter(([,c])=>c.open).map(([id])=>id);
+
+  function connect(){
+    peer=new Peer('festa2027-'+code);
+    peer.on('open',()=>{ready=true;error='';draw()});
+    peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},2000));
+    peer.on('error',e=>{error='Problema de conexão ('+e.type+'). Confira a internet.';draw()});
+    peer.on('connection',c=>{
+      const id=c.metadata&&c.metadata.id;
+      if(!id)return;
+      c.on('open',()=>{players.set(id,c);send(c,phoneMsg(id));refresh()});
+      c.on('data',m=>{
+        if(state==='vote'&&m&&m.round===i&&(m.choice==='A'||m.choice==='B')){
+          votes.set(id,m.choice);send(c,phoneMsg(id));refresh();
+        }
+      });
+      c.on('close',()=>setTimeout(refresh,100));
+    });
+  }
+  const count=x=>[...votes.values()].filter(v=>v===x).length;
+  function refresh(){
+    if(state==='vote'){
+      const on=online();
+      if(on.length&&on.every(id=>votes.has(id)))return close();
+    }
+    if(state!=='setup')draw();
+  }
+  function close(){
+    const a=count('A'),b=count('B');
+    winners[i]=a===b?(a?'Empate: '+rounds[i].join(' e '):'Sem votos'):rounds[i][a>b?0:1];
+    state='result';sync();draw();
+  }
+  function start(){votes=new Map();state='vote';sync();draw()}
+
+  function draw(){
+    const title='<h1>Para o meu 2027, quero…</h1>';
+    const warn=error?'<p>'+esc(error)+'</p>':'';
+    if(state==='setup'){
+      app.innerHTML=title+'<p>Monte as rodadas. A coral é a opção A, a amarela é a B.</p>'+
+        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b><input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B"><button class="sec" data-del="${n}">Remover</button></div>`).join('')+
+        '<button class="sec" id="add">Adicionar rodada</button><button id="go">Abrir a sala</button>';
+      app.querySelectorAll('input').forEach(el=>el.oninput=()=>{rounds[el.dataset.n][el.dataset.k]=el.value;set('rodadas',JSON.stringify(rounds))});
+      app.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{rounds.splice(el.dataset.del,1);set('rodadas',JSON.stringify(rounds));draw()});
+      app.querySelector('#add').onclick=()=>{rounds.push(['','']);draw()};
+      app.querySelector('#go').onclick=()=>{
+        rounds=rounds.filter(r=>r[0].trim()&&r[1].trim());
+        if(!rounds.length){rounds=[['','']];return draw()}
+        if(location.protocol==='file:'){alert('Para os celulares entrarem, publique este arquivo na internet primeiro (ex.: Netlify Drop).');return draw()}
+        state='lobby';connect();draw();
+      };
+    }else if(state==='lobby'){
+      app.innerHTML=title+warn+(ready?'<div id="qr"></div><p>Aponte a câmera do celular para entrar</p>':'<p>Abrindo a sala…</p>')+
+        `<h2>${online().length} pessoa(s) na sala</h2><button id="go">Começar</button>`;
+      if(ready)new QRCode(app.querySelector('#qr'),{text:location.href.split('#')[0]+'#sala='+code,width:280,height:280});
+      app.querySelector('#go').onclick=start;
+    }else if(state==='end'){
+      app.innerHTML='<h1>Em 2027, a galera quer…</h1><ol>'+winners.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ol><br><button id="go">Jogar de novo</button>';
+      app.querySelector('#go').onclick=()=>{i=0;winners=[];state='lobby';sync();draw()};
+    }else{
+      const done=state==='result',a=count('A'),b=count('B');
+      const card=(x,n,mine,other)=>`<div class="card ${n?'b':''} ${done&&mine<other?'lose':''}"><small>${x}</small>${esc(rounds[i][n])}${done?`<small>${mine} voto(s)</small>`:''}</div>`;
+      app.innerHTML=title+warn+`<div class="duo">${card('A',0,a,b)}${card('B',1,b,a)}</div>`+
+        (done?`<h2>${a===b?winners[i]==='Sem votos'?'Ninguém votou':'Deu empate!':'Venceu: '+esc(winners[i])}</h2><button id="next">${i<rounds.length-1?'Próxima rodada':'Ver resultado final'}</button><button class="sec" id="again">Votar de novo</button>`
+        :`<h2>${votes.size} voto(s), ${online().length} pessoa(s) na sala</h2><button id="close">Encerrar votação</button>`);
+      if(done){
+        app.querySelector('#next').onclick=()=>{if(i<rounds.length-1){i++;start()}else{state='end';sync();draw()}};
+        app.querySelector('#again').onclick=start;
+      }else app.querySelector('#close').onclick=close;
+    }
+  }
+  draw();
+}
+
+function player(){
+  let id=get('jogador');
+  if(!id){id=rand()+rand();set('jogador',id)}
+  let peer,conn,last,timer;
+  const msg=t=>app.innerHTML='<h1>'+t+'</h1>';
+  function retry(){
+    clearTimeout(timer);
+    msg('Reconectando…');
+    timer=setTimeout(connect,2500);
+  }
+  function connect(){
+    clearTimeout(timer);
+    if(peer)peer.destroy();
+    const p=peer=new Peer();
+    p.on('open',()=>{
+      conn=p.connect('festa2027-'+room,{metadata:{id},reliable:true});
+      conn.on('data',m=>{clearTimeout(timer);last=m;draw()});
+      conn.on('close',()=>{if(p===peer)retry()});
+    });
+    p.on('error',()=>{if(p===peer)retry()});
+    timer=setTimeout(connect,10000);
+  }
+  function draw(){
+    if(last.state==='lobby')return msg('Você entrou! Olhe para o computador.');
+    if(last.state==='end')return msg('Fim de jogo. Feliz 2027!');
+    if(!last.open)return msg('Votação encerrada');
+    app.innerHTML=['A','B'].map(x=>`<button class="vote ${x==='B'?'b':''} ${last.choice&&last.choice!==x?'off':''}" data-x="${x}">${x}</button>`).join('')+
+      `<p>${last.choice?'Voto enviado. Pode trocar até encerrar.':'Escolha uma'}</p>`;
+    app.querySelectorAll('.vote').forEach(el=>el.onclick=()=>conn.send({round:last.round,choice:el.dataset.x}));
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!conn||!conn.open))connect()});
+  msg('Entrando…');connect();
+}
+</script>
+</body>
+</html>
