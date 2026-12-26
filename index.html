@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Para o meu 2027, quero…</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 :root{--bg:#241a52;--fg:#fff8ec;--a:#ff6b5e;--b:#ffc83d;--ink:#241a52}
@@ -35,6 +35,43 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 <body>
 <main id="app"></main>
 <script>
+// Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
+function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
+function Peer(hostId){
+  const self=emitter({destroyed:false}),base='festaA2027/',conns=new Map();
+  const me=hostId||'c'+Math.random().toString(36).slice(2,10);
+  const inbox=base+me;
+  let link=null,hello=null,beat;
+  const pub=(t,m)=>client.publish(t,JSON.stringify(m),{qos:1});
+  const opts={connectTimeout:8000,reconnectPeriod:2000};
+  // se o celular cair, o servidor avisa o computador
+  if(!hostId)opts.will={topic:base+'festa2027-'+room,payload:JSON.stringify({from:me,id:get('jogador'),bye:true}),qos:1,retain:false};
+  const client=mqtt.connect('wss://broker.emqx.io:8084/mqtt',opts);
+  client.on('connect',()=>client.subscribe(inbox,{qos:1},err=>{
+    if(err)return self.emit('error',{type:'assinatura'});
+    if(link)join(); else self.emit('open');
+  }));
+  client.on('error',()=>self.emit('error',{type:'servidor'}));
+  function join(){clearInterval(beat);const go=()=>pub(hello.to,{from:me,id:hello.id,hello:true});go();beat=setInterval(go,3000)}
+  client.on('message',(t,raw)=>{
+    let m;try{m=JSON.parse(raw)}catch{return}
+    if(!hostId){clearInterval(beat);return link.emit('data',m.data)}
+    let c=conns.get(m.id);
+    if(m.bye){if(c&&c.from===m.from){c.open=false;c.emit('close')}return}
+    if(!m.id||!m.from)return;
+    const fresh=!c;
+    if(fresh){c=emitter({metadata:{id:m.id}});c.send=d=>pub(base+c.from,{data:d});conns.set(m.id,c);self.emit('connection',c)}
+    c.from=m.from;c.open=true;
+    if(m.hello)c.emit('open'); else c.emit('data',m.data);
+  });
+  self.connect=(to,o)=>{
+    hello={to:base+to,id:o.metadata.id};
+    link=emitter({open:true});link.send=d=>pub(hello.to,{from:me,id:hello.id,data:d});
+    join();return link;
+  };
+  self.destroy=()=>{self.destroyed=true;clearInterval(beat);client.end()};
+  return self;
+}
 const app=document.getElementById('app');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
