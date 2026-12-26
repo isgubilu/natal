@@ -13,7 +13,7 @@
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:500 18px 'Bricolage Grotesque',system-ui,sans-serif;display:flex;justify-content:center;align-items:center;padding:24px;text-align:center}
 main{width:100%;max-width:1100px}
 h1{font-weight:800;font-size:clamp(32px,6vw,72px);line-height:1;margin:0 0 28px}
-button{font:800 18px inherit;font-family:inherit;border:0;border-radius:14px;padding:14px 26px;margin:6px;cursor:pointer;background:var(--fg);color:var(--ink)}
+button{font-family:inherit;font-weight:800;font-size:18px;border:0;border-radius:14px;padding:14px 26px;margin:6px;cursor:pointer;background:var(--fg);color:var(--ink)}
 button.sec{background:transparent;color:var(--fg);border:2px solid #fff6}
 button:focus-visible,input:focus-visible{outline:3px solid #7fe0ff;outline-offset:2px}
 .row{display:flex;gap:10px;margin-bottom:10px;align-items:center;flex-wrap:wrap}
@@ -35,11 +35,28 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 .pick{border:2px dashed #fff6;border-radius:10px;padding:10px;cursor:pointer}
 .pick input{display:none}
 .central{display:block;margin:0 auto;max-width:100%;max-height:42vh;border-radius:24px}
+#tit{cursor:text;border-bottom:3px dashed #fff4;border-radius:8px;padding-bottom:6px}
+#tit:hover{border-color:#fff9}
+#tit:focus{outline:3px solid #7fe0ff}
+.add{display:flex;gap:12px;padding:4px 0 8px 26px}
+.ico{width:68px;height:68px;margin:0;padding:0;background:transparent;color:var(--fg);border:4px solid var(--fg);border-radius:12px;font-size:25px}
+.ico.q{font-size:42px}
+.ico:hover{background:#fff2}
+#exp,.imp{display:inline-flex;align-items:center;justify-content:center;width:210px;height:52px;margin:6px;padding:0;vertical-align:middle;background:transparent;color:var(--fg);border:2px solid #fff6;border-radius:14px;font-size:18px;font-weight:800;line-height:1;cursor:pointer}
+.slot{position:relative;display:inline-block;margin-right:6px}
+.pic{display:flex;align-items:center;justify-content:center;width:72px;height:58px;border:2px solid var(--a);border-radius:10px;cursor:pointer;overflow:hidden}
+.pic.b{border-color:var(--b)}
+.pic img{width:100%;height:100%;object-fit:cover}
+.pic input{position:absolute;opacity:0;width:1px;min-width:0;height:1px;padding:0;border:0}
+.pic:focus-within{outline:3px solid #7fe0ff}
+.x{position:absolute;top:-10px;right:-10px;width:24px;height:24px;margin:0;padding:0;border-radius:50%;font-size:18px;line-height:1}
+.del{background:transparent;margin:0;padding:8px;line-height:0}
+.del:hover{background:#fff2}
 </style>
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 8</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 16</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -84,8 +101,9 @@ const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 const rand=()=>Math.random().toString(36).slice(2,8);
 const room=new URLSearchParams(location.hash.slice(1)).get('sala');
-room?player():host();
+room?player():setTimeout(host);
 
+var icone='<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>';
 function host(){
   let rounds;
   try{rounds=JSON.parse(get('rodadas'))}catch{}
@@ -137,10 +155,13 @@ function host(){
     const title='<h1>'+esc(titulo.trim()||padrao)+'</h1>';
     const warn=error?'<p>'+esc(error)+'</p>':'';
     if(state==='setup'){
-      app.innerHTML=title+'<p>Monte as rodadas. A coral é a opção A, a amarela é a B.</p>'+
-        `<div class="row"><label for="tit">Título do jogo</label><input id="tit" value="${esc(titulo)}" placeholder="${padrao}"></div>`+
-        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b>${r[4]?`<input aria-label="Pergunta" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Pergunta de Sim ou Não">`:`<input aria-label="Opção A" data-n="${n}" data-k="0" value="${esc(r[0])}" placeholder="Opção A"><input class="b" aria-label="Opção B" data-n="${n}" data-k="1" value="${esc(r[1])}" placeholder="Opção B">`}${(r[4]?[0]:[0,1]).map(k=>(r[k+2]?`<img class="thumb" src="${esc(r[k+2])}" alt="">`:'')+`<label class="pick">${r[k+2]?'Trocar':'Adicionar'} imagem ${r[4]?'':'AB'[k]}<input type="file" accept="image/*" data-img="${n}" data-k="${k}"></label>`).join('')}<button class="sec" data-del="${n}">Remover</button></div>`).join('')+
-        '<button class="sec" id="add">Adicionar rodada A ou B</button><button class="sec" id="addsn">Adicionar rodada Sim ou Não</button><button id="go">Abrir a sala</button><br><button class="sec" id="exp">Exportar jogo</button><label class="pick">Importar jogo<input type="file" accept=".json" id="imp"></label>';
+      app.innerHTML=title+'<p>Clique no título para editar. Monte as rodadas: a coral é a opção A, a amarela é a B.</p>'+
+        rounds.map((r,n)=>`<div class="row"><b>${n+1}</b>${(r[4]?[0]:[0,1]).map(k=>{
+          const t=(r[k+2]?'Trocar':'Adicionar')+' imagem'+(r[4]?'':' '+'AB'[k]);
+          const ph=r[4]?'Pergunta de Sim ou Não':'Opção '+'AB'[k];
+          return `<input class="${k?'b':''}" aria-label="${ph}" data-n="${n}" data-k="${k}" value="${esc(r[k])}" placeholder="${ph}"><span class="slot"><label class="pic ${k?'b':''}" title="${t}">${r[k+2]?`<img src="${esc(r[k+2])}" alt="">`:icone}<input type="file" accept="image/*" aria-label="${t}" data-img="${n}" data-k="${k}"></label>${r[k+2]?`<button class="x" data-rm="${n}" data-k="${k}" title="Remover imagem" aria-label="Remover imagem">×</button>`:''}</span>`;
+        }).join('')}<button class="del" data-del="${n}" title="Remover pergunta" aria-label="Remover pergunta ${n+1}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button></div>`).join('')+
+        '<div class="add"><button class="ico" id="add" title="Adicionar pergunta A ou B" aria-label="Adicionar pergunta A ou B">A/B</button><button class="ico q" id="addsn" title="Adicionar pergunta Sim ou Não" aria-label="Adicionar pergunta Sim ou Não">?</button></div><button id="go">Abrir a sala</button><br><button class="sec" id="exp">Exportar jogo</button><label class="pick imp">Importar jogo<input type="file" accept=".json" id="imp"></label>';
       app.querySelectorAll('[data-img]').forEach(el=>el.onchange=()=>{
         const file=el.files[0];if(!file)return;
         const img=new Image(),url=URL.createObjectURL(file);
@@ -157,8 +178,14 @@ function host(){
         img.src=url;
       });
       app.querySelectorAll('input[data-k]:not([type=file])').forEach(el=>el.oninput=()=>{rounds[el.dataset.n][el.dataset.k]=el.value;set('rodadas',JSON.stringify(rounds))});
-      app.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{rounds.splice(el.dataset.del,1);set('rodadas',JSON.stringify(rounds));draw()});
-      app.querySelector('#tit').oninput=e=>{titulo=e.target.value;set('titulo',titulo);app.querySelector('h1').textContent=titulo.trim()||padrao};
+      app.querySelectorAll('[data-rm]').forEach(el=>el.onclick=()=>{rounds[el.dataset.rm][+el.dataset.k+2]='';set('rodadas',JSON.stringify(rounds));draw()});
+      app.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{if(!confirm('Remover a pergunta '+(+el.dataset.del+1)+'?'))return;rounds.splice(el.dataset.del,1);set('rodadas',JSON.stringify(rounds));draw()});
+      const h=app.querySelector('h1');
+      h.id='tit';h.contentEditable='plaintext-only';h.spellcheck=false;h.title='Clique para editar o título';
+      h.setAttribute('aria-label','Título do jogo');
+      h.oninput=()=>{titulo=h.textContent.replace(/\n/g,' ');set('titulo',titulo)};
+      h.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();h.blur()}};
+      h.onblur=()=>{h.textContent=titulo.trim()||padrao};
       app.querySelector('#exp').onclick=()=>{
         const link=document.createElement('a');
         link.href=URL.createObjectURL(new Blob([JSON.stringify({titulo,rodadas:rounds})],{type:'application/json'}));
