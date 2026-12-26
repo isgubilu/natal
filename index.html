@@ -56,7 +56,7 @@ ol{text-align:left;display:inline-block;font-size:24px;line-height:1.7}
 </head>
 <body>
 <main id="app"></main>
-<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 16</small>
+<small style="position:fixed;right:8px;bottom:6px;opacity:.6">versão 17</small>
 <script>
 // Mensagens passam por um servidor público (MQTT), sem conexão direta entre os aparelhos
 function emitter(o){const h={};o.on=(e,f)=>{h[e]=f};o.emit=(e,x)=>{if(h[e])h[e](x)};return o}
@@ -137,10 +137,6 @@ function host(){
   }
   const count=x=>[...votes.values()].filter(v=>v===x).length;
   function refresh(){
-    if(state==='vote'){
-      const on=online();
-      if(on.length&&on.every(id=>votes.has(id)))return close();
-    }
     if(state!=='setup')draw();
   }
   function close(){
